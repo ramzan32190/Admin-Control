@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>MTS SMM Admin Panel</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background: #0a0f1c; color: #eef2ff; }
+        .admin-container { display: flex; min-height: 100vh; }
+        .admin-sidebar { width: 260px; background: rgba(10, 20, 35, 0.95); backdrop-filter: blur(10px); border-right: 1px solid #2d3a5e; padding: 25px 15px; position: fixed; height: 100vh; overflow-y: auto; }
+        .admin-main { flex: 1; margin-left: 260px; padding: 25px; }
+        .glass-card { background: rgba(15, 25, 45, 0.7); backdrop-filter: blur(12px); border-radius: 24px; border: 1px solid rgba(72, 187, 255, 0.2); padding: 20px; margin-bottom: 20px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 20px; margin-bottom: 30px; }
+        .btn { background: linear-gradient(90deg, #2b6ef0, #1a4fc1); border: none; padding: 8px 18px; border-radius: 30px; color: white; cursor: pointer; margin: 5px; }
+        .btn-danger { background: #dc2626; }
+        .btn-success { background: #10b981; }
+        input, select, textarea { background: #1e293b; border: 1px solid #334155; padding: 10px 14px; border-radius: 20px; color: white; width: 100%; margin: 8px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; border-bottom: 1px solid #334155; text-align: left; }
+        .tab-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        .tab-btn { background: #1e293b; padding: 8px 20px; border-radius: 40px; cursor: pointer; }
+        .tab-btn.active { background: #2b6ef0; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        @media (max-width: 768px) { .admin-sidebar { transform: translateX(-100%); position: fixed; z-index: 1000; transition: 0.3s; } .admin-sidebar.open { transform: translateX(0); } .admin-main { margin-left: 0; } .menu-toggle { display: block; position: fixed; top: 15px; left: 15px; z-index: 1001; background: #2b6ef0; padding: 10px; border-radius: 50%; } }
+        .menu-toggle { display: none; }
+    </style>
+</head>
+<body>
+<div class="menu-toggle" id="menuToggle"><i class="fas fa-bars"></i></div>
+<div class="admin-container">
+    <div class="admin-sidebar" id="adminSidebar">
+        <h2 style="margin-bottom: 30px;"><i class="fas fa-crown"></i> MTS Admin</h2>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+            <button class="admin-nav-btn" data-section="dashboard"><i class="fas fa-tachometer-alt"></i> Dashboard</button>
+            <button class="admin-nav-btn" data-section="users"><i class="fas fa-users"></i> Users</button>
+            <button class="admin-nav-btn" data-section="orders"><i class="fas fa-shopping-cart"></i> Orders</button>
+            <button class="admin-nav-btn" data-section="services-mgt"><i class="fas fa-cogs"></i> Services Mgmt</button>
+            <button class="admin-nav-btn" data-section="join-mgt"><i class="fas fa-user-plus"></i> Join Requests</button>
+            <button class="admin-nav-btn" data-section="recommendations"><i class="fas fa-star"></i> Recommendations</button>
+            <button class="admin-nav-btn" data-section="help"><i class="fas fa-headset"></i> Help Tickets</button>
+            <button class="admin-nav-btn" data-section="funds"><i class="fas fa-money-bill-wave"></i> Fund Requests</button>
+            <button class="admin-nav-btn" id="adminLogoutBtn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+        </div>
+    </div>
+    <div class="admin-main" id="adminMain">
+        <div id="loginScreen" class="glass-card" style="max-width: 450px; margin: 80px auto;">
+            <h2>Admin Login</h2>
+            <input type="text" id="adminEmail" placeholder="Admin Email" value="admin@mts.com">
+            <input type="password" id="adminPassword" placeholder="Password" value="Admin@123">
+            <button id="adminLoginBtn" class="btn">Login</button>
+        </div>
+        <div id="adminContent" style="display: none;">
+            <div class="stats-grid" id="statsCards"></div>
+            <div class="glass-card">
+                <div class="tab-buttons" id="dynamicTabs"></div>
+                <div id="dynamicContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw8O0O0Asdqj-sKSxtRPefMO_mDR9a-x6UY40t-HeOcyN4hFvci8Mrw2pkKewA4NoTY/exec"; // REPLACE WITH YOUR DEPLOYED URL
+    let adminToken = null;
+    
+    async function adminApiCall(action, data = {}) {
+
+    const formData = new URLSearchParams();
+
+    formData.append(
+        "payload",
+        JSON.stringify({
+            action,
+            adminToken,
+            ...data
+        })
+    );
+
+    const res = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        body: formData
+    });
+
+    return await res.json();
+}
+    
+    document.getElementById("adminLoginBtn")?.addEventListener("click", async () => {
+        const email = document.getElementById("adminEmail").value;
+        const password = document.getElementById("adminPassword").value;
+        const res = await adminApiCall("adminLogin", { email, password });
+        if (res.success) {
+            adminToken = res.token;
+            localStorage.setItem("adminToken", adminToken);
+            document.getElementById("loginScreen").style.display = "none";
+            document.getElementById("adminContent").style.display = "block";
+            loadAdminDashboard();
+        } else alert("Login failed: " + res.error);
+    });
+    
+    async function loadAdminDashboard() {
+        const stats = await adminApiCall("adminGetStats");
+        document.getElementById("statsCards").innerHTML = `
+            <div class="glass-card">👥 Total Users: ${stats.totalUsers || 0}</div>
+            <div class="glass-card">📦 Total Orders: ${stats.totalOrders || 0}</div>
+            <div class="glass-card">💰 Revenue: ${stats.totalRevenue || 0} PKR</div>
+            <div class="glass-card">⏳ Pending Orders: ${stats.pendingOrders || 0}</div>
+        `;
+        // Load default section
+        showAdminSection("users");
+        setupNavButtons();
+    }
+    
+    function setupNavButtons() {
+        document.querySelectorAll(".admin-nav-btn").forEach(btn => {
+            btn.removeEventListener("click", navHandler);
+            btn.addEventListener("click", navHandler);
+        });
+    }
+    function navHandler(e) { let section = this.getAttribute("data-section"); if(section) showAdminSection(section); }
+    
+    async function showAdminSection(section) {
+        if(section === "dashboard") await loadAdminDashboard();
+        else if(section === "users") await renderUsersTable();
+        else if(section === "orders") await renderOrdersTable();
+        else if(section === "services-mgt") await renderServicesManagement();
+        else if(section === "join-mgt") await renderJoinManagement();
+        else if(section === "recommendations") await renderRecommendationsTable();
+        else if(section === "help") await renderHelpTable();
+        else if(section === "funds") await renderFundRequests();
+    }
+    
+    async function renderUsersTable() {
+        let res = await adminApiCall("adminGetAllUsers");
+        if(!res.success) return;
+        let html = `<h3>All Users</h3><table><tr><th>ID</th><th>Name</th><th>Email</th><th>Wallet</th><th>Status</th><th>Actions</th></tr>`;
+        res.users.forEach(u => {
+            html += `<tr>
+                        <td>${u.userId}</td><td>${u.fullName}</td><td>${u.gmail}</td><td>${u.wallet} PKR</td>
+                        <td>${u.blocked ? "Blocked" : "Active"}</td>
+                        <td>
+                            <button class="btn btn-sm" onclick="toggleBlockUser('${u.userId}', ${!u.blocked})">${u.blocked ? "Unblock" : "Block"}</button>
+                            <button class="btn btn-sm" onclick="changeUserPass('${u.userId}')">Change Pass</button>
+                            <button class="btn btn-sm" onclick="editUserInfo('${u.userId}')">Edit</button>
+                        </td>
+                    </tr>`;
+        });
+        html += `</table>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+    }
+    window.toggleBlockUser = async (userId, blockStatus) => { await adminApiCall("adminToggleBlockUser", { userId, block: blockStatus }); renderUsersTable(); };
+    window.changeUserPass = async (userId) => { let newPass = prompt("New password:"); if(newPass) { await adminApiCall("adminChangePassword", { userId, newPassword: newPass }); alert("Password updated"); } };
+    window.editUserInfo = async (userId) => { let name = prompt("New Full Name:"); let email = prompt("New Email:"); if(name && email) await adminApiCall("adminEditUser", { userId, fullName: name, email }); renderUsersTable(); };
+    
+    async function renderOrdersTable() {
+        let res = await adminApiCall("adminGetAllOrders");
+        if(!res.success) return;
+        let html = `<h3>Orders Management</h3><table><tr><th>Order ID</th><th>User</th><th>Service</th><th>Qty</th><th>Amount</th><th>Status</th><th>Action</th></tr>`;
+        res.orders.forEach(o => {
+            html += `<tr>
+                        <td>${o.orderId}</td><td>${o.userName}</td><td>${o.serviceName}</td><td>${o.qty}</td><td>${o.amount} PKR</td>
+                        <td>
+                            <select id="status_${o.orderId}">
+                                <option ${o.status==='Pending'?'selected':''}>Pending</option>
+                                <option ${o.status==='In Progress'?'selected':''}>In Progress</option>
+                                <option ${o.status==='Completed'?'selected':''}>Completed</option>
+                                <option ${o.status==='Partially Completed'?'selected':''}>Partially Completed</option>
+                                <option ${o.status==='Cancelled'?'selected':''}>Cancelled</option>
+                                <option ${o.status==='Refunded'?'selected':''}>Refunded</option>
+                                <option ${o.status==='Refilled'?'selected':''}>Refilled</option>
+                            </select>
+                        </td>
+                        <td><button onclick="updateOrderStatus('${o.orderId}')" class="btn">Update</button></td>
+                    </tr>`;
+        });
+        html += `</table>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+    }
+    window.updateOrderStatus = async (orderId) => {
+        let select = document.getElementById(`status_${orderId}`);
+        let newStatus = select.value;
+        await adminApiCall("adminUpdateOrderStatus", { orderId, status: newStatus });
+        renderOrdersTable();
+    };
+    
+    async function renderServicesManagement() {
+        let services = await adminApiCall("adminGetServices");
+        let html = `<div class="tab-buttons"><button class="tab-btn active" data-servicetab="add">Add Service</button><button class="tab-btn" data-servicetab="edit">Edit Service</button><button class="tab-btn" data-servicetab="delete">Delete Service</button></div>
+        <div id="serviceTabContent"><div id="addServiceForm" class="service-tab active"><h4>Add New Service</h4>
+        <input id="servName" placeholder="Service Name"><input id="servPlatform" placeholder="Platform"><input id="servRate" placeholder="Rate (PKR)"><input id="servMin" placeholder="Min Qty"><input id="servMax" placeholder="Max Qty"><input id="servDelivery" placeholder="Delivery Time"><textarea id="servDesc" placeholder="Description"></textarea>
+        <label><input type="checkbox" id="servPer1k"> Per 1k</label> <label><input type="checkbox" id="servIsAccount"> Is Account</label> <label><input type="checkbox" id="servRequireLink"> Require Link</label> <label><input type="checkbox" id="servCustomComments"> Custom Comments</label>
+        <button id="doAddService" class="btn">Save Service</button></div>
+        <div id="editServiceForm" class="service-tab" style="display:none;"><select id="editServiceSelect"></select><div id="editFields"></div><button id="doUpdateService">Update</button></div>
+        <div id="deleteServiceForm" class="service-tab" style="display:none;"><select id="deleteServiceSelect"></select><button id="doDeleteService" class="btn-danger">Delete Permanently</button></div></div>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+        // populate service dropdowns
+        let svcList = services.services || [];
+        let opts = svcList.map(s => `<option value="${s.id}">${s.name} (${s.platform})</option>`).join('');
+        document.getElementById("editServiceSelect").innerHTML = opts;
+        document.getElementById("deleteServiceSelect").innerHTML = opts;
+        document.getElementById("editServiceSelect").addEventListener("change", async (e) => { let svc = svcList.find(s=>s.id == e.target.value); if(svc) document.getElementById("editFields").innerHTML = `<input id="editName" value="${svc.name}"><input id="editRate" value="${svc.rate}"><input id="editMin" value="${svc.minQty}"><input id="editMax" value="${svc.maxQty}"><input id="editDelivery" value="${svc.deliveryTime}"><textarea id="editDesc">${svc.description}</textarea>`; });
+        document.getElementById("doAddService").onclick = async () => { let payload = { name:document.getElementById("servName").value, platform:document.getElementById("servPlatform").value, rate:parseFloat(document.getElementById("servRate").value), minQty:parseInt(document.getElementById("servMin").value), maxQty:parseInt(document.getElementById("servMax").value), deliveryTime:document.getElementById("servDelivery").value, description:document.getElementById("servDesc").value, per1k:document.getElementById("servPer1k").checked, isAccount:document.getElementById("servIsAccount").checked, requireLink:document.getElementById("servRequireLink").checked, customComments:document.getElementById("servCustomComments").checked }; await adminApiCall("adminAddService", payload); renderServicesManagement(); };
+        document.getElementById("doUpdateService").onclick = async () => { let id = document.getElementById("editServiceSelect").value; let data = { serviceId:id, name:document.getElementById("editName").value, rate:parseFloat(document.getElementById("editRate").value), minQty:parseInt(document.getElementById("editMin").value), maxQty:parseInt(document.getElementById("editMax").value), deliveryTime:document.getElementById("editDelivery").value, description:document.getElementById("editDesc").value }; await adminApiCall("adminEditService", data); renderServicesManagement(); };
+        document.getElementById("doDeleteService").onclick = async () => { let id = document.getElementById("deleteServiceSelect").value; if(confirm("Delete service?")) await adminApiCall("adminDeleteService", { serviceId:id }); renderServicesManagement(); };
+        document.querySelectorAll("[data-servicetab]").forEach(btn => { btn.onclick = () => { document.querySelectorAll(".service-tab").forEach(t=>t.style.display="none"); document.getElementById(btn.getAttribute("data-servicetab")+"ServiceForm").style.display="block"; }; });
+    }
+    
+    async function renderJoinManagement() {
+        let res = await adminApiCall("adminGetJoinRequests");
+        let html = `<h3>Join Us Applications</h3><table><tr><th>Name</th><th>Email</th><th>Type</th><th>Status</th><th>Set Salary</th><th>Actions</th></tr>`;
+        (res.requests || []).forEach(j => {
+            html += `<tr><td>${j.name}</td><td>${j.email}</td><td>${j.salaryType}</td><td>${j.status}</td>
+            <td><input id="salary_${j.id}" placeholder="Salary Amount" value="${j.salary || ''}"><button onclick="setSalary('${j.id}')">Set</button></td>
+            <td><button onclick="approveJoin('${j.id}')">Approve</button> <button onclick="rejectJoin('${j.id}')">Reject</button> <button onclick="viewJoinDetail('${j.id}')">Details</button></td></tr>`;
+        });
+        html += `</table>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+    }
+    window.setSalary = async (id) => { let salary = document.getElementById(`salary_${id}`).value; await adminApiCall("adminSetJoinSalary", { requestId:id, salary }); renderJoinManagement(); };
+    window.approveJoin = async (id) => { await adminApiCall("adminApproveJoin", { requestId:id }); renderJoinManagement(); };
+    window.rejectJoin = async (id) => { await adminApiCall("adminRejectJoin", { requestId:id }); renderJoinManagement(); };
+    window.viewJoinDetail = async (id) => { let res = await adminApiCall("adminGetJoinDetail", { requestId:id }); alert(JSON.stringify(res.detail)); };
+    
+    async function renderRecommendationsTable() {
+        let res = await adminApiCall("adminGetRecommendations");
+        let html = `<h3>User Recommendations</h3><table><tr><th>Email</th><th>WhatsApp</th><th>Text</th><th>Actions</th></tr>`;
+        (res.recommendations || []).forEach(r => { html += `<tr><td>${r.email}</td><td>${r.whatsapp}</td><td>${r.text.substring(0,50)}</td><td><button onclick="deleteRec('${r.id}')">Delete</button> <button onclick="editRec('${r.id}')">Edit</button></td></tr>`; });
+        html += `</table>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+    }
+    window.deleteRec = async (id) => { await adminApiCall("adminDeleteRecommendation", { recId:id }); renderRecommendationsTable(); };
+    window.editRec = async (id) => { let newText = prompt("Edit recommendation text:"); if(newText) await adminApiCall("adminEditRecommendation", { recId:id, text:newText }); renderRecommendationsTable(); };
+    
+    async function renderHelpTable() {
+        let res = await adminApiCall("adminGetHelpTickets");
+        let html = `<h3>Help Requests</h3><table><tr><th>Email</th><th>Phone</th><th>Message</th><th>Response</th><th>Action</th></tr>`;
+        (res.tickets || []).forEach(t => {
+            html += `<tr><td>${t.email}</td><td>${t.phone}</td><td>${t.message.substring(0,60)}</td><td><input id="resp_${t.id}" placeholder="Admin Response"></td><td><button onclick="respondHelp('${t.id}')">Send Response</button></td></tr>`;
+        });
+        html += `</table>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+    }
+    window.respondHelp = async (id) => { let response = document.getElementById(`resp_${id}`).value; await adminApiCall("adminRespondHelp", { ticketId:id, response }); renderHelpTable(); };
+    
+    async function renderFundRequests() {
+        let res = await adminApiCall("adminGetFundRequests");
+        let html = `<h3>Add Funds Requests</h3><table><tr><th>Email</th><th>Amount</th><th>Transaction ID</th><th>Status</th><th>Action</th></tr>`;
+        (res.requests || []).forEach(f => {
+            html += `<tr><td>${f.email}</td><td>${f.amount} PKR</td><td>${f.transactionId}</td><td>${f.status}</td><td><button onclick="approveFund('${f.id}', ${f.amount})">Approve</button> <button onclick="rejectFund('${f.id}')">Reject</button></td></tr>`;
+        });
+        html += `</table>`;
+        document.getElementById("dynamicContent").innerHTML = html;
+    }
+    window.approveFund = async (id, amount) => { await adminApiCall("adminApproveFund", { requestId:id, amount }); renderFundRequests(); };
+    window.rejectFund = async (id) => { await adminApiCall("adminRejectFund", { requestId:id }); renderFundRequests(); };
+    
+    // Session check
+    let savedToken = localStorage.getItem("adminToken");
+    if(savedToken) { adminToken = savedToken; document.getElementById("loginScreen").style.display = "none"; document.getElementById("adminContent").style.display = "block"; loadAdminDashboard(); }
+    document.getElementById("adminLogoutBtn")?.addEventListener("click",()=>{ localStorage.removeItem("adminToken"); location.reload(); });
+    // mobile menu toggle
+    document.getElementById("menuToggle")?.addEventListener("click",()=>{ document.getElementById("adminSidebar").classList.toggle("open"); });
+</script>
+</body>
+</html>
